@@ -122,6 +122,11 @@ curl 'http://127.0.0.1:8083/stream/url?url=rtsp%3A%2F%2Fadmin%3Apass%40192.168.1
 {"playlist": "/stream/hls/url-3f9a1c0d2b7e4a61/index.m3u8"}
 ```
 
+The server keeps up to 1024 dynamic URLs. A link expires after 24 hours
+without a request or active session. Register the same URL again to restore
+the same link. At capacity, new URLs receive HTTP 503. Configured streams
+do not count toward this limit.
+
 The id is a hash of the URL, so the camera's password does not appear in
 playlist addresses or logs of players. The stream is on demand.
 
