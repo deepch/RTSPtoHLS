@@ -48,7 +48,7 @@ type Server struct {
 	sessions *sessions
 
 	mu   sync.Mutex
-	urls map[string]string // id -> RTSP URL for streams played by URL
+	urls map[string]registration // id -> RTSP URL for streams played by URL
 }
 
 // New builds the handler. Sessions end when ctx is cancelled.
@@ -64,7 +64,7 @@ func New(ctx context.Context, hub *relay.Hub, opts Options) (*Server, error) {
 		opts:     opts,
 		mux:      http.NewServeMux(),
 		sessions: newSessions(ctx, opts.HLS, opts.IdleTimeout, opts.NoPacketTimeout),
-		urls:     map[string]string{},
+		urls:     map[string]registration{},
 	}
 	s.mux.HandleFunc("GET /streams", s.list)
 	s.mux.HandleFunc("GET /stream/url", s.byURL)
@@ -89,6 +89,8 @@ func New(ctx context.Context, hub *relay.Hub, opts Options) (*Server, error) {
 		s.mux.HandleFunc("GET /grid", s.grid)
 		s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	}
+	s.sessions.wg.Add(1)
+	go s.reap()
 	return s, nil
 }
 
@@ -203,9 +205,10 @@ func (s *Server) byURL(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := sha256.Sum256([]byte(u))
 	id := "url-" + hex.EncodeToString(sum[:8])
-	s.mu.Lock()
-	s.urls[id] = u
-	s.mu.Unlock()
+	if !s.register(id, u) {
+		http.Error(w, "dynamic URL limit reached", http.StatusServiceUnavailable)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"playlist": "/stream/hls/" + id + "/index.m3u8"})
 }
 
@@ -214,9 +217,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("uuid")
 	st, ok := s.hub.Get(id)
 	if !ok {
-		s.mu.Lock()
-		u, isURL := s.urls[id]
-		s.mu.Unlock()
+		u, isURL := s.resolve(id)
 		if !isURL {
 			http.Error(w, relay.ErrNotFound.Error(), http.StatusNotFound)
 			return
