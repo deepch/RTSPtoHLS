@@ -172,7 +172,7 @@ The tests run the server against a fake camera, fetch playlists and
 segments over HTTP and check the media with `ffprobe` when it is
 installed.
 
-A release is a tag: `git tag v1.2.3 && git push origin v1.2.3`. The
+Publish a GitHub release for a version tag such as `v1.2.3`. The
 Release workflow tests, builds the archives for every platform, attaches
 them with `SHA256SUMS` to a GitHub release and pushes the Docker image
 to `ghcr.io/deepch/rtsptohls` (tags `1.2.3`, `1.2`, `1`, `latest`).
